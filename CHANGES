@@ -1,3 +1,6 @@
+Version 1.4215:
+- Fix minimum perl version
+
 Version 1.4214:
 - Fix Windows compatibility issue in test
 
