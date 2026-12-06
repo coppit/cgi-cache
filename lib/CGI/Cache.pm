@@ -11,7 +11,7 @@ use Cache::SizeAwareFileCache;
 use Tie::Restore;
 use Storable qw( freeze );
 
-our $VERSION = '1.4215';
+our $VERSION = '1.4300';
 
 # --------------------------------------------------------------------------
 
