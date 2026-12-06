@@ -9,6 +9,7 @@ Version 1.4215:
 - Use a plain version string, which every toolchain can parse
 - Enable warnings in the module, and silence only the expected "untie
   attempted" warning instead of all warnings
+- The tests no longer need File::Slurper
 - The tests no longer list Error as a prerequisite; they never used it
 
 Version 1.4214:
