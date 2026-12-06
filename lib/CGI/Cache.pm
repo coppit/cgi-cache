@@ -1038,7 +1038,8 @@ Here's an example with SpeedyCGI:
 
 No known bugs.
 
-Contact the author for bug reports and suggestions.
+Please report bugs and suggestions at
+L<https://github.com/coppit/cgi-cache/issues>.
 
 =head1 LICENSE
 

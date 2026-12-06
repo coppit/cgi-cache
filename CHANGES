@@ -1,5 +1,8 @@
 Version 1.4215:
 - Fix minimum perl version
+- Switch the build from Module::Install to plain ExtUtils::MakeMaker
+- Report bugs on GitHub Issues instead of RT
+- The tests no longer list Error as a prerequisite; they never used it
 
 Version 1.4214:
 - Fix Windows compatibility issue in test

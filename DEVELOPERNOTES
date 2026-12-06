@@ -5,7 +5,8 @@ git checkout:
 $ git clone https://github.com/coppit/cgi-cache.git
 
 Check for any open issues and recent test failures:
-- http://rt.cpan.org/Public/Dist/Display.html?Name=CGI-Cache
+- https://github.com/coppit/cgi-cache/issues
+- Older tickets: https://rt.cpan.org/Public/Dist/Display.html?Name=CGI-Cache
 - http://www.cpantesters.org/distro/C/CGI-Cache.html
 
 Checklist for a release:
