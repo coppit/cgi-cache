@@ -17,6 +17,8 @@ Revision history for CGI-Cache
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,
     uploads to CPAN
+  - Convert the README to Markdown (README.md) and refresh the install
+    instructions and links
 
 1.4214  2018-07-13
   - Fix Windows compatibility issue in test
