@@ -1,4 +1,4 @@
-CHANGES
+Changes
 LICENSE
 MANIFEST
 Makefile.PL
@@ -22,6 +22,7 @@ t/speed.pl
 t/user_specified_filehandle.t
 
 # Author tests
+xt/author/changes.t
 xt/author/critic.t
 xt/author/pod-coverage.t
 xt/author/pod.t
