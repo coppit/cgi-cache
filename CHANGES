@@ -2,6 +2,9 @@ Version 1.4215:
 - Fix minimum perl version
 - Switch the build from Module::Install to plain ExtUtils::MakeMaker
 - Report bugs on GitHub Issues instead of RT
+- Move the POD, POD coverage and Perl::Critic checks to author tests in
+  xt/author, and drop the compile test, so users no longer need Test::Compile
+- Add GitHub Actions CI for Linux (perl 5.8 to latest), macOS and Windows
 - The tests no longer list Error as a prerequisite; they never used it
 
 Version 1.4214:
