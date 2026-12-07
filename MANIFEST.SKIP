@@ -22,14 +22,12 @@
 ^\.#
 \..*\.swp$
 
-# These are auto-generated
-t/000_standard__
-
 # Other stuff
+^CGI-Cache-
+^\.github/
 ^todo$
 ^DEVELOPERNOTES$
 ^announce.sample$
 ^old/
 \.tar\.gz$
 ^MYMETA.(json|yml)
-.gitignore
