@@ -3,7 +3,6 @@ LICENSE
 MANIFEST
 Makefile.PL
 README.md
-TODO
 
 # The module files
 lib/CGI/Cache.pm
