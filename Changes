@@ -10,6 +10,8 @@ Revision history for CGI-Cache
   - Captured handles: printf and syswrite go to the captured handle (printf
     to STDERR was shown and cached as page output), print returns true, the
     cache includes $, $\ and say's newline, and binmode and fileno work
+  - A script that exits with any non-zero status is no longer cached; before,
+    only status 2 counted as a failure
 
 1.4300  2026-12-07
   - Fix minimum perl version

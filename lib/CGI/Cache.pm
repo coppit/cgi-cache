@@ -114,9 +114,8 @@ END
 {
   return unless $CAPTURE_STARTED;
 
-  # Unfortunately, die() writes to STDERR in a magical way that doesn't allow us to catch it. In this case we check $?
-  # for an error code.
-  my $failed = $CALLED_WARN_OR_DIE || $WROTE_TO_STDERR || $? == 2;
+  # A non-zero exit status means the script failed, whether it called exit() or died
+  my $failed = $CALLED_WARN_OR_DIE || $WROTE_TO_STDERR || $? != 0;
 
   stop($failed ? 0 : 1);
 }
@@ -831,9 +830,9 @@ cache the output.  A cache_output argument of 0 is used in this case.
 You don't have to call the stop() routine if you simply want to catch
 all output that the script generates for the duration of its
 execution.  If the script exits without calling stop(), CGI::Cache
-will call it for you upon program exit. Note that CGI::Cache will
-detect whether your script is exiting as the result of an error, and
-will B<not> cache the output in this case.
+will call it for you upon program exit. CGI::Cache will B<not> cache
+the output if your script dies, writes to STDERR, or exits with a non-zero
+status. To exit successfully without caching, call stop(0) first.
 
 This function returns 0 if capturing has not been started (by a call
 to start()), and 1 otherwise.
