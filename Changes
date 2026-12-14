@@ -12,6 +12,8 @@ Revision history for CGI-Cache
     cache includes $, $\ and say's newline, and binmode and fileno work
   - setup() takes a ready-made cache object, such as one from CHI, instead of
     cache_options
+  - Documentation: current constructor syntax in the examples, an
+    ALTERNATIVES section, and no SpeedyCGI example (SpeedyCGI is long gone)
 
 1.4300  2026-12-07
   - Fix minimum perl version
