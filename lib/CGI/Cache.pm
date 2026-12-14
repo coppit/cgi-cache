@@ -368,6 +368,23 @@ sub _unbind
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Runs $code with the watched 'output' or 'error' handle untied, so that the tie classes can use the real handle without
+# calling themselves, and returns its result.
+sub _untied
+{
+  my ($which, $code) = @_;
+
+  _unbind($which);
+
+  my $result = $code->();
+
+  _bind($which);
+
+  return $result;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub invalidate_cache_entry
 {
   $THE_CACHE->remove($THE_CACHE_KEY);
@@ -409,30 +426,14 @@ sub TIEHANDLE
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-sub WRITE
-{
-  my ($self, $buffer, $length, $offset) = @_;
-
-  my $send = substr($buffer, $offset, $length);
-  print $send;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 sub PRINT
 {
   my $self = shift;
 
-  $CGI::Cache::THE_CAPTURED_OUTPUT .= join '', @_;
+  # print() adds $, and $\ to its output, but they aren't in our arguments
+  my $text = join(defined $, ? $, : '', @_) . (defined $\ ? $\ : '');
 
-  return unless $CGI::Cache::ENABLE_OUTPUT;
-
-  # Temporarily untie the filehandle so that we don't recursively call ourselves
-  CGI::Cache::_unbind('output');
-
-  print $CGI::Cache::OUTPUT_HANDLE @_;
-
-  CGI::Cache::_bind('output');
+  return $self->_write($text);
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -442,21 +443,7 @@ sub PRINTF
   my $self = shift;
   my $format = shift;
 
-  print sprintf($format, @_);
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
-# Ties the watched error handle, to detect whether the script wrote to it
-package CGI::Cache::MonitorSTDERR;
-
-#-----------------------------------------------------------------------------------------------------------------------
-
-sub TIEHANDLE
-{
-  my $package = shift;
-
-  return bless {}, $package;
+  return $self->_write(sprintf($format, @_));
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -465,24 +452,93 @@ sub WRITE
 {
   my ($self, $buffer, $length, $offset) = @_;
 
-  my $send = substr($buffer, $offset, $length);
-  print $send;
+  $offset = 0 unless defined $offset;
+  my $text = defined $length ? substr($buffer, $offset, $length) : substr($buffer, $offset);
+
+  $self->_write($text);
+
+  return length $text;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-sub PRINT
+sub BINMODE
+{
+  my ($self, $layer) = @_;
+
+  return $self->_with_handle(sub { defined $layer ? binmode($_[0], $layer) : binmode($_[0]) });
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+sub FILENO
 {
   my $self = shift;
 
-  # Temporarily untie the filehandle so that we don't recursively call ourselves
-  CGI::Cache::_unbind('error');
+  return $self->_with_handle(sub { fileno $_[0] });
+}
 
-  print $CGI::Cache::ERROR_HANDLE @_;
+#-----------------------------------------------------------------------------------------------------------------------
+
+sub _write
+{
+  my ($self, $text) = @_;
+
+  $CGI::Cache::THE_CAPTURED_OUTPUT .= $text;
+
+  return 1 unless $CGI::Cache::ENABLE_OUTPUT;
+
+  return $self->_print($text);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Prints $text, which already ends with any $\
+sub _print
+{
+  my ($self, $text) = @_;
+
+  local $\;
+
+  return $self->_with_handle(sub { print { $_[0] } $text });
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Calls $code with the output handle, while the watched handle is untied
+sub _with_handle
+{
+  my ($self, $code) = @_;
+
+  return CGI::Cache::_untied('output', sub { $code->($CGI::Cache::OUTPUT_HANDLE) });
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Ties the watched error handle, to detect whether the script wrote to it
+package CGI::Cache::MonitorSTDERR;
+
+our @ISA = ('CGI::Cache::CatchSTDOUT');
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+sub _write
+{
+  my ($self, $text) = @_;
 
   $CGI::Cache::WROTE_TO_STDERR = 1;
 
-  CGI::Cache::_bind('error');
+  return $self->_print($text);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Calls $code with the error handle, while the watched handle is untied
+sub _with_handle
+{
+  my ($self, $code) = @_;
+
+  return CGI::Cache::_untied('error', sub { $code->($CGI::Cache::ERROR_HANDLE) });
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
