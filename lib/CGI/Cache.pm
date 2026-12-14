@@ -4,6 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
+use B ();
 use File::Path;
 use File::Spec;
 use File::Spec::Functions qw( tmpdir );
@@ -90,10 +91,12 @@ sub warn
 
 sub die
 {
-  $CALLED_WARN_OR_DIE = 1;
+  # An exception caught by an eval isn't a failure of the script
+  $CALLED_WARN_OR_DIE = 1 unless $^S;
 
-  # $OLD_DIE_SIG is defined if the previous handler was set using signals
-  if ($OLD_DIE_SIG)
+  # $OLD_DIE_SIG is defined if the previous handler was set using signals. Perl doesn't call a __DIE__ handler that is
+  # already running, and neither do we: CGI::Carp's die() runs, then calls CORE::die(), which calls us.
+  if ($OLD_DIE_SIG && !(ref $OLD_DIE_SIG eq 'CODE' && B::svref_2object($OLD_DIE_SIG)->DEPTH))
   {
     $OLD_DIE_SIG->(@_);
   }
