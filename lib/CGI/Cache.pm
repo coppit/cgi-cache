@@ -5,12 +5,11 @@ use strict;
 use warnings;
 
 use B ();
-use File::Path;
-use File::Spec;
-use File::Spec::Functions qw( tmpdir );
 use Cache::SizeAwareFileCache;
-use Tie::Restore;
+use File::Spec;
+use Scalar::Util qw( reftype );
 use Storable qw( freeze );
+use Tie::Restore;
 
 our $VERSION = '1.4300';
 
@@ -130,7 +129,7 @@ sub setup
   $options = {} unless defined $options;
 
   die "CGI::Cache::setup() takes a single hash reference for options"
-    unless UNIVERSAL::isa($options, 'HASH') && !@_;
+    unless ref $options && reftype($options) eq 'HASH' && !@_;
 
   # Copy the options so that filling in the defaults doesn't change the caller's hashes
   $options = { %$options };
@@ -199,9 +198,7 @@ sub _set_cache_defaults
 
 sub _compute_default_cache_root
 {
-  my $tmpdir = tmpdir() or die "No tmpdir() on this system. Send a bug report to the authors of File::Spec";
-
-  $CACHE_PATH = File::Spec->catfile($tmpdir, 'CGI_Cache');
+  $CACHE_PATH = File::Spec->catfile(File::Spec->tmpdir(), 'CGI_Cache');
 
   return $CACHE_PATH;
 }
