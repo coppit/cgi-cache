@@ -32,7 +32,7 @@ else
   $command_separator = '';
 }
 
-# ---------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub Init_For_Run
 {
@@ -44,7 +44,7 @@ sub Init_For_Run
   Setup_Cache($test_script_name,$script,$clear_cache);
 }
 
-# ---------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 # This function executes three tests, one for each of the expected_ variables.
 # If any of the expected_ variables are the string "<SKIP>", any value will be
@@ -70,7 +70,7 @@ sub Run_Script
       or die "Can't redirect STDERR to $stderr_redirected: $!\n";
 
     my $script_results;
-    
+
     {
       my @standard_inc = split /###/, `$path_to_perl -e '\$" = "###";print "\@INC"'`;
       my @extra_inc;
@@ -90,7 +90,7 @@ sub Run_Script
         $script_results = `$path_to_perl $test_script_name`;
       }
     }
-    
+
     unlink $test_script_name;
 
     open STDERR, '>&', $oldstderr or die "Can't restore STDERR: $!\n";
@@ -173,7 +173,7 @@ sub Run_Script
   unlink $test_script_name;
 }
 
-# ----------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub Setup_Cache
 {
@@ -195,9 +195,9 @@ sub Setup_Cache
   $CGI::Cache::THE_CACHE->clear() if defined($CGI::Cache::THE_CACHE) && $clear_cache;
 }
 
-# ----------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 # Read a whole file, normalizing Windows line endings
 sub read_text
@@ -216,7 +216,7 @@ sub read_text
   return $text;
 }
 
-# ---------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub write_text
 {
