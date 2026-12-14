@@ -5,12 +5,11 @@ use strict;
 use warnings;
 
 use B ();
-use File::Path;
-use File::Spec;
-use File::Spec::Functions qw( tmpdir );
 use Cache::SizeAwareFileCache;
-use Tie::Restore;
+use File::Spec;
+use Scalar::Util qw( reftype );
 use Storable qw( freeze );
+use Tie::Restore;
 
 our $VERSION = '1.4300';
 
@@ -129,16 +128,24 @@ sub setup
   $options = {} unless defined $options;
 
   die "CGI::Cache::setup() takes a single hash reference for options"
-    unless UNIVERSAL::isa($options, 'HASH') && !@_;
+    unless ref $options && reftype($options) eq 'HASH' && !@_;
 
   # Copy the options so that filling in the defaults doesn't change the caller's hashes
   $options = { %$options };
   $options->{'cache_options'} = { %{ $options->{'cache_options'} } } if defined $options->{'cache_options'};
 
+  die "CGI::Cache::setup() takes either a cache or cache_options, not both"
+    if defined $options->{'cache'} && defined $options->{'cache_options'};
+
   $options = _set_defaults($options);
 
-  $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
-  die "Cache::SizeAwareFileCache::new failed\n" unless defined $THE_CACHE;
+  $THE_CACHE = $options->{'cache'};
+
+  unless (defined $THE_CACHE)
+  {
+    $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
+    die "Cache::SizeAwareFileCache::new failed\n" unless defined $THE_CACHE;
+  }
 
   $WATCHED_OUTPUT_HANDLE = $options->{'watched_output_handle'};
   $WATCHED_ERROR_HANDLE = $options->{'watched_error_handle'};
@@ -157,7 +164,7 @@ sub _set_defaults
 {
   my $options = shift;
 
-  $options->{'cache_options'} = _set_cache_defaults($options->{'cache_options'});
+  $options->{'cache_options'} = _set_cache_defaults($options->{'cache_options'}) unless defined $options->{'cache'};
 
   $options->{'watched_output_handle'} = \*STDOUT unless defined $options->{'watched_output_handle'};
   $options->{'watched_error_handle'} = \*STDERR unless defined $options->{'watched_error_handle'};
@@ -198,9 +205,7 @@ sub _set_cache_defaults
 
 sub _compute_default_cache_root
 {
-  my $tmpdir = tmpdir() or die "No tmpdir() on this system. Send a bug report to the authors of File::Spec";
-
-  $CACHE_PATH = File::Spec->catfile($tmpdir, 'CGI_Cache');
+  $CACHE_PATH = File::Spec->catfile(File::Spec->tmpdir(), 'CGI_Cache');
 
   return $CACHE_PATH;
 }
@@ -548,12 +553,6 @@ sub _with_handle
 
 CGI::Cache - Perl extension to help cache output of time-intensive CGI scripts
 
-=head1 WARNING
-
-The interface as of version 1.01 has changed considerably and is NOT
-compatible with earlier versions. A smaller interface change also occurred in
-version 1.20.
-
 =head1 SYNOPSIS
 
 Here's a simple example:
@@ -566,9 +565,8 @@ Here's a simple example:
   # Set up cache
   CGI::Cache::setup();
 
-  my $cgi = new CGI;
+  my $cgi = CGI->new;
 
-  # CGI::Vars requires CGI version 2.50 or better
   CGI::Cache::set_key($cgi->Vars);
 
   # This should short-circuit the rest of the loop if a cache value is
@@ -581,8 +579,8 @@ Here's a simple example:
   <html><body>
   <p>
   This prints to STDOUT, which will be cached.
-  If the next visit is within 24 hours, the cached STDOUT
-  will be served instead of executing this 'print'.
+  The next visit with the same parameters will be served
+  the cached STDOUT instead of executing this 'print'.
   </body></html>
   EOF
 
@@ -591,7 +589,7 @@ Here's a more complex example:
   use CGI;
   use CGI::Cache;
 
-  my $query = new CGI;
+  my $query = CGI->new;
 
   # Set up a cache in /tmp/CGI_Cache/demo_cgi, with publicly
   # unreadable cache entries, a maximum size of 20 megabytes,
@@ -605,7 +603,6 @@ Here's a more complex example:
                        }
                      } );
 
-  # CGI::Vars requires CGI version 2.50 or better
   CGI::Cache::set_key( $query->Vars );
   CGI::Cache::invalidate_cache_entry()
     if $query->param( 'force_regenerate' ) eq 'true';
@@ -634,7 +631,7 @@ Here's a more complex example:
   </body></html>
   EOF
 
-  # Optional unless you're using mod_perl for FastCGI
+  # Optional unless you're using a persistent environment such as FastCGI
   CGI::Cache::stop();
 
 =head1 DESCRIPTION
@@ -704,15 +701,16 @@ written:
 
 =item setup(...)
 
-  setup( { cache_options => \%cache_options,
-             [enable_output => 1],
-             [watched_output_handle => \*STDOUT],
-             [watched_error_handle => \*STDERR] );
-             [output_handle => <watched_output_handle>],
-             [error_handle => <watched_error_handle>] } );
+  setup( { [cache_options => \%cache_options | cache => $cache],
+            [enable_output => 1],
+            [watched_output_handle => \*STDOUT],
+            [watched_error_handle => \*STDERR],
+            [output_handle => <watched_output_handle>],
+            [error_handle => <watched_error_handle>] } );
 
   <enable_output> - used to disable output while caching
   <cache_options> - options for configuration of the cache
+  <cache> - a cache object to use instead, such as one from CHI
   <watched_output_handle> - the file handle to monitor for normal output
   <watched_error_handle> - the file handle to monitor for error output
   <output_handle> - the file handle to which to send normal output
@@ -755,6 +753,18 @@ are removed during the set() operation in order to reduce the cache size
 before the new cache value is added. The default size is unlimited.
 
 =back
+
+Instead of I<cache_options>, you can pass a ready-made I<cache>: any object with
+get(), set(), remove() and clear() methods that work like CHI's and
+Cache::Cache's. With L<CHI>, for example, the output can be cached in
+memcached, Redis or a database:
+
+  use CHI;
+
+  CGI::Cache::setup( { cache => CHI->new( driver => 'File',
+                                          root_dir => '/tmp/CGI_Cache',
+                                          namespace => 'demo_cgi',
+                                          expires_in => '6 hours' ) } );
 
 Normally CGI::Cache monitors STDOUT, storing output in a temporary buffer,
 before printing it to the output filehandle. It also monitors STDERR in order
@@ -879,7 +889,7 @@ start()---if the return value is 0, then cached output has been printed, and
 your persistent script should not regenerate its output. Typically you would
 do something like:
 
-  use vars qw($COUNTER);
+  our $COUNTER;
 
   while(NEW CONNECTION)
   {
@@ -931,7 +941,7 @@ Here's an example with CGI::Fast:
   # Set up cache
   CGI::Cache::setup();
 
-  while (my $cgi = new CGI::Fast)
+  while (my $cgi = CGI::Fast->new)
   {
     CGI::Cache::set_key($cgi->Vars);
 
@@ -968,8 +978,8 @@ Here's an example with FCGI:
 
   my $COUNTER = 0;
 
-  my $stdout = new IO::Handle;
-  my $stderr = new IO::Handle;
+  my $stdout = IO::Handle->new;
+  my $stderr = IO::Handle->new;
 
   my %env;
 
@@ -988,7 +998,7 @@ Here's an example with FCGI:
 
   while ($request->Accept() >= 0)
   {
-    my $cgi = new CGI($env{QUERY_STRING});
+    my $cgi = CGI->new($env{QUERY_STRING});
     CGI::Cache::set_key($cgi->Vars);
 
     $COUNTER++;
@@ -1010,42 +1020,36 @@ Here's an example with FCGI:
   }
 
 
-=head2 SpeedyCGI
+=head1 ALTERNATIVES
 
-Here's an example with SpeedyCGI:
+CGI::Cache's niche is an existing CGI script: it caches the script's output
+without changes to how the script prints it. New code has better options:
 
-  #!/usr/bin/speedy
+=over 4
 
-  use strict;
+=item * Caching in a reverse proxy or the web server
 
-  use CGI;
-  use CGI::Cache;
+Send a C<Cache-Control> header and let Varnish, nginx (C<proxy_cache> or
+C<fastcgi_cache>) or Apache's C<mod_cache> serve repeat requests without
+running the script at all. This is the fastest option, and needs no Perl
+module.
 
-  use vars qw($COUNTER);
+=item * L<Plack::Middleware::Cached>
 
-  # Set up cache
-  CGI::Cache::setup();
+For applications written for PSGI/Plack (including those built on Dancer2,
+Mojolicious or Catalyst), this middleware caches whole responses, keyed on the
+request, in any CHI-like cache. L<CGI::Emulate::PSGI> can run an old CGI
+script under Plack.
 
-  $COUNTER++;
+=item * L<CHI>
 
-  my $cgi = new CGI;
+The maintained successor to Cache::Cache, with drivers for files, memory,
+memcached, Redis and databases. Its C<compute()> method caches the result of a
+block of code, which suits code that builds a page in a string rather than
+printing it. CGI::Cache can also store its output in a CHI cache: see the
+I<cache> option of setup().
 
-  CGI::Cache::set_key($cgi->Vars);
-
-  # This should short-circuit the rest of the program if a cache value is
-  # already there
-  CGI::Cache::start() or exit;
-
-  print $cgi->header, "\n";
-
-  print<<EOF;
-  <html>
-  <head><title>SpeedyCGI</title></head>
-  <body>Counter: $COUNTER PID: $$</body>
-  </html>
-  EOF
-
-  CGI::Cache::stop();
+=back
 
 =head1 BUGS
 
@@ -1072,6 +1076,6 @@ E<lt>david@coppit.orgE<gt>.
 
 =head1 SEE ALSO
 
-L<Cache::SizeAwareFileCache>
+L<Cache::SizeAwareFileCache>, L<CHI>
 
 =cut

@@ -1,6 +1,6 @@
 Revision history for CGI-Cache
 
-1.4301  Not Released
+1.4400  Not Released
   - Remove the empty TODO file
   - Restyle the code to 120 columns, with one separator style and early returns
   - Fix CGI::Carp's error page and log message appearing twice when a script
@@ -12,6 +12,10 @@ Revision history for CGI-Cache
     cache includes $, $\ and say's newline, and binmode and fileno work
   - A script that exits with any non-zero status is no longer cached; before,
     only status 2 counted as a failure
+  - setup() takes a ready-made cache object, such as one from CHI, instead of
+    cache_options
+  - Documentation: current constructor syntax in the examples, an
+    ALTERNATIVES section, and no SpeedyCGI example (SpeedyCGI is long gone)
 
 1.4300  2026-12-07
   - Fix minimum perl version

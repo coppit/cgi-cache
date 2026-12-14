@@ -1,16 +1,14 @@
+use strict;
+use warnings;
+
 use File::Temp;
 use Test::More;
 
-use strict;
 use lib 't';
 use Test::Utils;
 use File::Path;
 use CGI::Cache;
 use File::Basename;
-
-use vars qw( $VERSION );
-
-$VERSION = sprintf "%d.%02d%02d", q/0.10.0/ =~ /(\d+)/g;
 
 my $TEMPDIR = File::Temp::tempdir();
 
@@ -26,14 +24,9 @@ plan tests => 10;
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-my $script_number = 1;
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 # Test 1-3: caching with default attributes
 {
 my $script = <<EOF;
-use lib '../blib/lib';
 use CGI::Cache;
 use CGI::Carp qw(fatalsToBrowser set_message);
 
@@ -56,8 +49,6 @@ my $message = "CGI::Carp not caching with default attributes";
 
 Init_For_Run($test_script_name, $script, 1);
 Run_Script($test_script_name, $expected_stdout, $expected_stderr, $expected_cached, $message);
-
-$script_number++;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -70,7 +61,6 @@ ok(!defined(<$TEMPDIR/*>), 'Empty cache directory until something cached');
 # Test 5-7: caching with default attributes
 {
 my $script = <<EOF;
-use lib '../blib/lib';
 use CGI::Cache;
 use CGI::Carp qw(fatalsToBrowser set_message);
 
@@ -90,8 +80,6 @@ my (undef, $test_script_name) = File::Temp::tempfile('cgi_test.cgi.XXXXX', TMPDI
 
 Init_For_Run($test_script_name, $script, 1);
 Run_Script($test_script_name, $expected_stdout, $expected_stderr, $expected_cached, $message);
-
-$script_number++;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

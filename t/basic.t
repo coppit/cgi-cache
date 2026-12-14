@@ -1,3 +1,6 @@
+use strict;
+use warnings;
+
 use File::Temp;
 use Test::More tests => 12;
 
@@ -11,11 +14,7 @@ END
   $CGI::Cache::CACHE_PATH .= '';
 }
 
-use strict;
 use File::Path;
-use vars qw( $VERSION );
-
-$VERSION = sprintf "%d.%02d%02d", q/0.10.0/ =~ /(\d+)/g;
 
 my $TEMPDIR = File::Temp::tempdir();
 
