@@ -132,6 +132,10 @@ sub setup
   die "CGI::Cache::setup() takes a single hash reference for options"
     unless UNIVERSAL::isa($options, 'HASH') && !@_;
 
+  # Copy the options so that filling in the defaults doesn't change the caller's hashes
+  $options = { %$options };
+  $options->{'cache_options'} = { %{ $options->{'cache_options'} } } if defined $options->{'cache_options'};
+
   $options = _set_defaults($options);
 
   $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
@@ -208,7 +212,8 @@ sub set_key
 {
   my $key = \@_;
 
-  $Storable::canonical = 'true';
+  # Sort hash keys, so that equal hashes freeze to the same key
+  local $Storable::canonical = 1;
 
   $THE_CACHE_KEY = freeze $key;
 
