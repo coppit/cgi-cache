@@ -2,7 +2,7 @@ use strict;
 use warnings;
 
 use File::Temp;
-use Test::More tests => 15;
+use Test::More tests => 18;
 
 use lib 't';
 use File::Path;
@@ -147,6 +147,30 @@ my (undef, $test_script_name) = File::Temp::tempfile('cgi_test.cgi.XXXXX');
 
 Init_For_Run($test_script_name, $script, 1);
 Run_Script($test_script_name, $expected_stdout, $expected_stderr, $expected_cached, $message);
+
+rmtree $TEMPDIR;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Tests 16-18: that a script exiting with a non-zero status doesn't cache output
+{
+my $script = <<EOF;
+use CGI::Cache;
+
+CGI::Cache::setup( { cache_options => { cache_root => '$TEMPDIR' } } );
+CGI::Cache::set_key('exit status');
+CGI::Cache::start() or exit;
+
+print "Test output 1\n";
+
+exit 3;
+EOF
+
+my (undef, $test_script_name) = File::Temp::tempfile('cgi_test.cgi.XXXXX', TMPDIR=>1);
+
+Init_For_Run($test_script_name, $script, 1);
+Run_Script($test_script_name, "Test output 1\n", '', undef, 'non-zero exit prevents caching');
 
 rmtree $TEMPDIR;
 }

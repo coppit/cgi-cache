@@ -10,6 +10,8 @@ Revision history for CGI-Cache
   - Captured handles: printf and syswrite go to the captured handle (printf
     to STDERR was shown and cached as page output), print returns true, the
     cache includes $, $\ and say's newline, and binmode and fileno work
+  - A script that exits with any non-zero status is no longer cached; before,
+    only status 2 counted as a failure
   - setup() takes a ready-made cache object, such as one from CHI, instead of
     cache_options
   - Documentation: current constructor syntax in the examples, an
