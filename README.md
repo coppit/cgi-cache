@@ -7,7 +7,9 @@ Cache the output of time-intensive CGI scripts.
 CGI::Cache is an easy-to-use module for automatically caching CGI output so
 that later visits to such scripts don't take as much time. It captures what
 the script prints, stores it with Cache::Cache under a key you choose (such
-as the CGI parameters), and serves the stored copy on the next visit.
+as the CGI parameters), and serves the stored copy on the next visit. Under
+FastCGI or mod_perl, you can store it with CHI instead, which is faster once
+loaded: `CGI::Cache::setup({ cache => CHI->new(driver => 'File') })`.
 
 ```perl
 use CGI;

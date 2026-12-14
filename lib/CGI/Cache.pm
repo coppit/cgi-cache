@@ -771,8 +771,11 @@ maintained, because it loads much faster than CHI. A plain CGI script loads
 its modules on every request, so this cost matters most there. Serving a
 cached page from a plain CGI script took about 50 ms with Cache::Cache and
 about 130 ms with CHI's File driver (CHI loads more than twice as many
-modules). Under FastCGI or mod_perl, the script loads CHI only once, so CHI
-costs nothing extra on each request.
+modules). Under FastCGI or mod_perl, the script loads CHI only once, and
+after that CHI is the faster of the two: serving a cached page took about
+0.2 ms with CHI and about 1 ms with Cache::Cache. So if your script runs
+under FastCGI or mod_perl, pass a CHI object as I<cache>, as in the example
+above.
 
 Normally CGI::Cache monitors STDOUT, storing output in a temporary buffer,
 before printing it to the output filehandle. It also monitors STDERR in order
