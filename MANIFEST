@@ -11,6 +11,7 @@ lib/CGI/Cache.pm
 t/basic.t
 t/buffer.t
 t/cgi_carp.t
+t/handles.t
 t/disabled_ouput.t
 t/invalidate_cache_entry.t
 t/non-caching.t

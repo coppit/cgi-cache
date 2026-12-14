@@ -22,7 +22,7 @@ unless(eval 'require CGI::Carp')
   exit;
 }
 
-plan tests => 7;
+plan tests => 10;
 
 #-----------------------------------------------------------------------------------------------------------------------
 
@@ -48,8 +48,9 @@ my (undef, $test_script_name) = File::Temp::tempfile('cgi_test.cgi.XXXXX', TMPDI
 
 my $short_script_name = fileparse($test_script_name);
 
-my $expected_stdout = qr/Content-type: text\/html.*<pre>Good day to die/si;
-my $expected_stderr = qr/\[[^\]]+:[^\]]+\] $short_script_name: Good day to die/si;
+# One error page and one timestamp: CGI::Carp's handler must run only once
+my $expected_stdout = qr/\A[^<]*Content-type: text\/html.*<pre>Good day to die\n<\/pre>(?!.*Software error)/si;
+my $expected_stderr = qr/\A\[[^\]]+:[^\]]+\] \Q$short_script_name\E: Good day to die\n\z/;
 my $expected_cached = undef;
 my $message = "CGI::Carp not caching with default attributes";
 
@@ -91,6 +92,33 @@ Init_For_Run($test_script_name, $script, 1);
 Run_Script($test_script_name, $expected_stdout, $expected_stderr, $expected_cached, $message);
 
 $script_number++;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Test 8-10: an exception caught by eval doesn't prevent caching
+{
+my $script = <<EOF;
+use CGI::Cache;
+use CGI::Carp qw(fatalsToBrowser);
+
+CGI::Cache::setup({ cache_options => { cache_root => '$TEMPDIR' } });
+CGI::Cache::set_key('test key');
+CGI::Cache::start() or exit;
+
+eval { die "Caught\\n" };
+print "Good day to live\\n";
+EOF
+
+my $expected_stdout = "Good day to live\n";
+my $expected_stderr = '';
+my $expected_cached = "Good day to live\n";
+my $message = "CGI::Carp caching after a caught exception";
+
+my (undef, $test_script_name) = File::Temp::tempfile('cgi_test.cgi.XXXXX', TMPDIR=>1);
+
+Init_For_Run($test_script_name, $script, 1);
+Run_Script($test_script_name, $expected_stdout, $expected_stderr, $expected_cached, $message);
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
