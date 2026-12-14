@@ -3,6 +3,10 @@ Revision history for CGI-Cache
 1.4401  Not Released
   - Documentation: explain why Cache::Cache, not CHI, is the default cache,
     and suggest CHI under FastCGI or mod_perl
+  - Replace the Free Software Foundation's old postal address in LICENSE with
+    its web addresses, as in the FSF's current license text. Thanks to
+    pghmcfc for the report.
+    https://github.com/coppit/filehandle-unget/issues/9
 
 1.4400  2026-12-14
   - Remove the empty TODO file
