@@ -1,6 +1,6 @@
 Revision history for CGI-Cache
 
-1.4400  Not Released
+1.4400  2026-12-14
   - Remove the empty TODO file
   - Restyle the code to 120 columns, with one separator style and early returns
   - Fix CGI::Carp's error page and log message appearing twice when a script

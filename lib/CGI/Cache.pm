@@ -11,7 +11,7 @@ use Scalar::Util qw( reftype );
 use Storable qw( freeze );
 use Tie::Restore;
 
-our $VERSION = '1.4300';
+our $VERSION = '1.4400';
 
 #-----------------------------------------------------------------------------------------------------------------------
 
