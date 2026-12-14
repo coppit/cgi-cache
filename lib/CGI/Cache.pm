@@ -13,15 +13,33 @@ use Storable qw( freeze );
 
 our $VERSION = '1.4300';
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 # Global because CatchSTDOUT and CatchSTDERR need them
-our ( $THE_CAPTURED_OUTPUT, $OUTPUT_HANDLE, $ERROR_HANDLE,
-      $WROTE_TO_STDERR, $ENABLE_OUTPUT );
 
-# Global because test script needs them. They really should be lexically
-# scoped to this package.
-our ( $THE_CACHE, $THE_CACHE_KEY, $CACHE_PATH );
+# The temporarily stored output
+our $THE_CAPTURED_OUTPUT = '';
+
+# References to the filehandles to send output to. These are normally STDOUT and STDERR.
+our $OUTPUT_HANDLE = undef;
+our $ERROR_HANDLE = undef;
+
+# Used to determine if there was an error in the script that caused it to write to STDERR
+our $WROTE_TO_STDERR = 0;
+
+# Indicates whether output should be sent to the output filehandle when print() is called.
+our $ENABLE_OUTPUT = 1;
+
+# Global because the tests need them. They really should be lexically scoped to this package.
+
+# The cache
+our $THE_CACHE = undef;
+
+# The cache key
+our $THE_CACHE_KEY = undef;
+
+# Path to cache. Used by the tests to clean things up.
+our $CACHE_PATH = '';
 
 # 1 indicates that we started capturing output
 my $CAPTURE_STARTED = 0;
@@ -29,65 +47,38 @@ my $CAPTURE_STARTED = 0;
 # 1 indicates that we are currently capturing output
 my $CAPTURING = 0;
 
-# The cache key
-$THE_CACHE_KEY = undef;
-
-# The cache
-$THE_CACHE = undef;
-
-# Path to cache. Used by test harness to clean things up.
-$CACHE_PATH = '';
-
-# The temporarily stored output
-$THE_CAPTURED_OUTPUT = '';
-
-# Indicates whether output should be sent to the output filehandle when
-# print() is called.
-$ENABLE_OUTPUT = 1;
-
-# Used to determine if there was an error in the script that caused it to
-# write to STDERR
-$WROTE_TO_STDERR = 0;
+# Set by our warn() and die() handlers, so that a script that warned or died doesn't have its output cached
 my $CALLED_WARN_OR_DIE = 0;
 
 # The filehandles to monitor. These are normally STDOUT and STDERR.
 my $WATCHED_OUTPUT_HANDLE = undef;
 my $WATCHED_ERROR_HANDLE = undef;
 
-# References to the filehandles to send output to. These are normally STDOUT
-# and STDERR.
-$OUTPUT_HANDLE = undef;
-$ERROR_HANDLE = undef;
-
-# Used to store the old tie'd variables, if any. (Under mod_perl,
-# STDOUT is tie'd to the Apache module.) Undef means that there is no
-# old tie.
+# The objects that the watched handles were tied to before we tied them, if any. (Under mod_perl, STDOUT is tied to the
+# Apache module.) Undef means that there is no old tie.
 my $OLD_STDOUT_TIE = undef;
 my $OLD_STDERR_TIE = undef;
 
-# Overwrite the CORE warn and die. Sometime after 5.6.1, modules like
-# CGI::Carp started using CORE::GLOBAL::die instead of $SIG{__DIE__} to
-# override the default die. This "use subs" will handle this new way of doing
-# things. In addition, we later point $SIG{__DIE__} to our die implementation.
-# NOTE: I'm not sure what will happen if someone sets CORE::GLOBAL::die *and*
-# $SIG{__DIE__}
+# Override the CORE warn and die. Modules like CGI::Carp use CORE::GLOBAL::die instead of $SIG{__DIE__} to override the
+# default die. This "use subs" handles that way of doing things. In addition, _bind() points $SIG{__DIE__} to our die
+# implementation.
+# NOTE: I'm not sure what will happen if someone sets CORE::GLOBAL::die *and* $SIG{__DIE__}
 use subs qw( warn die );
 
 # The original warn and die handlers
 my $OLD_WARN_SIG = undef;
 my $OLD_DIE_SIG = undef;
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub warn
 {
   $CALLED_WARN_OR_DIE = 1;
 
-  # $OLD_WARN_SIG will be defined if the previously defined handler was set
-  # using signals. Otherwise it will have no effect.
+  # $OLD_WARN_SIG is defined if the previous handler was set using signals
   if ($OLD_WARN_SIG)
   {
-    &$OLD_WARN_SIG(@_);
+    $OLD_WARN_SIG->(@_);
   }
   else
   {
@@ -95,17 +86,16 @@ sub warn
   }
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub die
 {
   $CALLED_WARN_OR_DIE = 1;
 
-  # $OLD_DIE_SIG will be defined if the previously defined handler was set
-  # using signals. Otherwise it will have no effect.
+  # $OLD_DIE_SIG is defined if the previous handler was set using signals
   if ($OLD_DIE_SIG)
   {
-    &$OLD_DIE_SIG(@_);
+    $OLD_DIE_SIG->(@_);
   }
   else
   {
@@ -113,31 +103,22 @@ sub die
   }
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# This end block ensures that the captured output will be written to a
-# file if the CGI script exits before calling stop(). However, stop()
-# will not automatically be called if the script is exiting via a die
-
+# Write the captured output to the cache if the CGI script exits before calling stop(). The output isn't cached if the
+# script is exiting because of an error.
 END
 {
   return unless $CAPTURE_STARTED;
 
-  # Unfortunately, die() writes to STDERR in a magical way that doesn't allow
-  # us to catch it. In this case we check $? for an error code.
-  if ( $CALLED_WARN_OR_DIE || $WROTE_TO_STDERR || $? == 2 )
-  {
-    stop( 0 );
-  }
-  else
-  {
-    stop( 1 );
-  }
+  # Unfortunately, die() writes to STDERR in a magical way that doesn't allow us to catch it. In this case we check $?
+  # for an error code.
+  my $failed = $CALLED_WARN_OR_DIE || $WROTE_TO_STDERR || $? == 2;
+
+  stop($failed ? 0 : 1);
 }
 
-# --------------------------------------------------------------------------
-
-# Initialize the cache
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub setup
 {
@@ -148,100 +129,77 @@ sub setup
   die "CGI::Cache::setup() takes a single hash reference for options"
     unless UNIVERSAL::isa($options, 'HASH') && !@_;
 
-  $options = _set_defaults( $options );
+  $options = _set_defaults($options);
 
-  $THE_CACHE = Cache::SizeAwareFileCache->new( $options->{cache_options} );
+  $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
   die "Cache::SizeAwareFileCache::new failed\n" unless defined $THE_CACHE;
 
-  $WATCHED_OUTPUT_HANDLE = $options->{watched_output_handle};
-  $WATCHED_ERROR_HANDLE = $options->{watched_error_handle};
+  $WATCHED_OUTPUT_HANDLE = $options->{'watched_output_handle'};
+  $WATCHED_ERROR_HANDLE = $options->{'watched_error_handle'};
 
-  $OUTPUT_HANDLE = $options->{output_handle};
-  $ERROR_HANDLE = $options->{error_handle};
+  $OUTPUT_HANDLE = $options->{'output_handle'};
+  $ERROR_HANDLE = $options->{'error_handle'};
 
-  $ENABLE_OUTPUT = $options->{enable_output};
+  $ENABLE_OUTPUT = $options->{'enable_output'};
 
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub _set_defaults
 {
   my $options = shift;
 
-  $options->{cache_options} =
-    _set_cache_defaults( $options->{cache_options} );
+  $options->{'cache_options'} = _set_cache_defaults($options->{'cache_options'});
 
-  $options->{watched_output_handle} = \*STDOUT
-    unless defined $options->{watched_output_handle};
+  $options->{'watched_output_handle'} = \*STDOUT unless defined $options->{'watched_output_handle'};
+  $options->{'watched_error_handle'} = \*STDERR unless defined $options->{'watched_error_handle'};
 
-  $options->{watched_error_handle} = \*STDERR
-    unless defined $options->{watched_error_handle};
+  $options->{'output_handle'} = $options->{'watched_output_handle'} unless defined $options->{'output_handle'};
+  $options->{'error_handle'} = $options->{'watched_error_handle'} unless defined $options->{'error_handle'};
 
-  $options->{output_handle} = $options->{watched_output_handle}
-    unless defined $options->{output_handle};
-
-  $options->{error_handle} = $options->{watched_error_handle}
-    unless defined $options->{error_handle};
-
-  $options->{enable_output} = 1
-    unless defined $options->{enable_output};
+  $options->{'enable_output'} = 1 unless defined $options->{'enable_output'};
 
   return $options;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub _set_cache_defaults
 {
   my $cache_options = shift;
 
-  # Set default value for namespace
-  unless ( defined $cache_options->{namespace} )
+  # The namespace defaults to the script's name. SCRIPT_NAME isn't defined if we are running in off-line mode.
+  unless (defined $cache_options->{'namespace'})
   {
-    # Script name may not be defined if we are running in off-line mode
-    if ( defined $ENV{SCRIPT_NAME} )
-    {
-      ( undef, undef, $cache_options->{namespace} ) =
-        File::Spec->splitpath( $ENV{SCRIPT_NAME}, 0 );
-    }
-    else
-    {
-      ( undef, undef, $cache_options->{namespace} ) =
-        File::Spec->splitpath( $0, 0 );
-    }
+    my $script = defined $ENV{'SCRIPT_NAME'} ? $ENV{'SCRIPT_NAME'} : $0;
+
+    (undef, undef, $cache_options->{'namespace'}) = File::Spec->splitpath($script, 0);
   }
 
-  # Set default value for expires_in
-  $cache_options->{default_expires_in} = $Cache::Cache::EXPIRES_NEVER
-    unless defined $cache_options->{default_expires_in};
+  $cache_options->{'default_expires_in'} = $Cache::Cache::EXPIRES_NEVER
+    unless defined $cache_options->{'default_expires_in'};
 
-  # Set default value for cache root
-  $cache_options->{cache_root} = _compute_default_cache_root()
-    unless defined $cache_options->{cache_root};
+  $cache_options->{'cache_root'} = _compute_default_cache_root() unless defined $cache_options->{'cache_root'};
 
-  # Set default value for max_size
-  $cache_options->{max_size} = $Cache::SizeAwareFileCache::NO_MAX_SIZE
-    unless defined $cache_options->{max_size};
+  $cache_options->{'max_size'} = $Cache::SizeAwareFileCache::NO_MAX_SIZE unless defined $cache_options->{'max_size'};
 
   return $cache_options;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub _compute_default_cache_root
 {
-  my $tmpdir = tmpdir() or
-    die( "No tmpdir() on this system. " .
-         "Send a bug report to the authors of File::Spec" );
+  my $tmpdir = tmpdir() or die "No tmpdir() on this system. Send a bug report to the authors of File::Spec";
 
-  $CACHE_PATH = File::Spec->catfile( $tmpdir, 'CGI_Cache' );
+  $CACHE_PATH = File::Spec->catfile($tmpdir, 'CGI_Cache');
 
   return $CACHE_PATH;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub set_key
 {
@@ -254,32 +212,29 @@ sub set_key
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub start
 {
-  die "Cache key must be defined before calling CGI::Cache::start()"
-    unless defined $THE_CACHE_KEY;
+  die "Cache key must be defined before calling CGI::Cache::start()" unless defined $THE_CACHE_KEY;
 
   # First see if a cached file already exists
-  my $cached_output = $THE_CACHE->get( $THE_CACHE_KEY );
+  my $cached_output = $THE_CACHE->get($THE_CACHE_KEY);
 
-  if ( defined $cached_output )
+  if (defined $cached_output)
   {
     print $OUTPUT_HANDLE $cached_output;
     return 0;
   }
-  else
-  {
-    _bind();
 
-    $CAPTURE_STARTED = 1;
+  _bind();
 
-    return 1;
-  }
+  $CAPTURE_STARTED = 1;
+
+  return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub stop
 {
@@ -290,10 +245,9 @@ sub stop
 
   _unbind();
 
-  # Cache the saved output if necessary
-  $THE_CACHE->set( $THE_CACHE_KEY, $THE_CAPTURED_OUTPUT ) if $cache_output;
+  $THE_CACHE->set($THE_CACHE_KEY, $THE_CAPTURED_OUTPUT) if $cache_output;
 
-  # May be important for mod_perl situations
+  # Reset the state for the next request in persistent environments like mod_perl
   $CAPTURE_STARTED = 0;
   $THE_CAPTURED_OUTPUT = '';
   $WROTE_TO_STDERR = 0;
@@ -303,145 +257,140 @@ sub stop
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub pause
 {
-  # Nothing happens if capturing was not started, or you are not currently
-  # capturing
+  # Nothing happens if capturing was not started, or you are not currently capturing
   return 0 unless $CAPTURE_STARTED && $CAPTURING;
 
-  _unbind( 'output' );
+  _unbind('output');
 
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub continue
 {
-  # Nothing happens unless capturing was started and you are currently
-  # not capturing
+  # Nothing happens unless capturing was started and you are currently not capturing
   return 0 unless $CAPTURE_STARTED && !$CAPTURING;
 
-  _bind( 'output' );
+  _bind('output');
 
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub _bind
 {
   my @handles = @_;
 
-  @handles = ( 'output', 'error' ) unless @handles;
+  @handles = ('output', 'error') unless @handles;
 
-  # The tie objects are still referenced while output is being captured,
-  # which is expected here
+  # The tie objects are still referenced while output is being captured, which is expected here
   no warnings 'untie';
 
-  if (grep /output/, @handles)
+  if (grep { $_ eq 'output' } @handles)
   {
     $OLD_STDOUT_TIE = tied *$WATCHED_OUTPUT_HANDLE;
 
-    # Tie the output handle to monitor output
-    tie ( *$WATCHED_OUTPUT_HANDLE, 'CGI::Cache::CatchSTDOUT' );
+    tie *$WATCHED_OUTPUT_HANDLE, 'CGI::Cache::CatchSTDOUT';
 
     $CAPTURING = 1;
   }
 
-  if (grep /error/, @handles)
+  return unless grep { $_ eq 'error' } @handles;
+
+  $OLD_STDERR_TIE = tied *$WATCHED_ERROR_HANDLE;
+
+  # Monitor STDERR to see if the script has any problems
+  tie *$WATCHED_ERROR_HANDLE, 'CGI::Cache::MonitorSTDERR';
+
+  # Store the previous warn() and die() handlers, unless they are ours. (We don't want to call ourselves if the user
+  # calls setup twice!)
+  if (defined $main::SIG{'__WARN__'} && $main::SIG{'__WARN__'} ne \&warn)
   {
-    $OLD_STDERR_TIE = tied *$WATCHED_ERROR_HANDLE;
-
-    # Monitor STDERR to see if the script has any problems
-    tie ( *$WATCHED_ERROR_HANDLE, 'CGI::Cache::MonitorSTDERR' );
-
-    # Store the previous warn() and die() handlers, unless they are ours. (We
-    # don't want to call ourselves if the user calls setup twice!)
-    if ( exists $main::SIG{__WARN__} && defined $main::SIG{__WARN__} && $main::SIG{__WARN__} ne \&warn )
-    {
-      $OLD_WARN_SIG = $main::SIG{__WARN__} if $main::SIG{__WARN__} ne '';
-      $main::SIG{__WARN__} = \&warn;
-    }
-
-    if ( exists $main::SIG{__DIE__} && defined $main::SIG{__DIE__} && $main::SIG{__DIE__} ne \&die )
-    {
-      $OLD_DIE_SIG = $main::SIG{__DIE__} if $main::SIG{__DIE__} ne '';
-      $main::SIG{__DIE__} = \&die;
-    }
+    $OLD_WARN_SIG = $main::SIG{'__WARN__'} if $main::SIG{'__WARN__'} ne '';
+    $main::SIG{'__WARN__'} = \&warn;
   }
+
+  if (defined $main::SIG{'__DIE__'} && $main::SIG{'__DIE__'} ne \&die)
+  {
+    $OLD_DIE_SIG = $main::SIG{'__DIE__'} if $main::SIG{'__DIE__'} ne '';
+    $main::SIG{'__DIE__'} = \&die;
+  }
+
+  return;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub _unbind
 {
   my @handles = @_;
 
-  @handles = ( 'output', 'error' ) unless @handles;
+  @handles = ('output', 'error') unless @handles;
 
-  # The tie objects are still referenced while output is being captured,
-  # which is expected here
+  # The tie objects are still referenced while output is being captured, which is expected here
   no warnings 'untie';
 
-  if (grep /output/, @handles)
+  if (grep { $_ eq 'output' } @handles)
   {
     untie *$WATCHED_OUTPUT_HANDLE;
-
     tie *$WATCHED_OUTPUT_HANDLE, 'Tie::Restore', $OLD_STDOUT_TIE;
 
     $CAPTURING = 0;
   }
 
-  if (grep /error/, @handles)
-  {
-    untie *$WATCHED_ERROR_HANDLE;
+  return unless grep { $_ eq 'error' } @handles;
 
-    tie *$WATCHED_ERROR_HANDLE, 'Tie::Restore', $OLD_STDERR_TIE;
+  untie *$WATCHED_ERROR_HANDLE;
+  tie *$WATCHED_ERROR_HANDLE, 'Tie::Restore', $OLD_STDERR_TIE;
 
-    $main::SIG{__DIE__} = $OLD_DIE_SIG if defined $OLD_DIE_SIG;
-    undef $OLD_DIE_SIG;
-    $main::SIG{__WARN__} = $OLD_WARN_SIG if defined $OLD_WARN_SIG; 
-    undef $OLD_WARN_SIG;
-  }
+  $main::SIG{'__DIE__'} = $OLD_DIE_SIG if defined $OLD_DIE_SIG;
+  undef $OLD_DIE_SIG;
+
+  $main::SIG{'__WARN__'} = $OLD_WARN_SIG if defined $OLD_WARN_SIG;
+  undef $OLD_WARN_SIG;
+
+  return;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub invalidate_cache_entry
 {
-  $THE_CACHE->remove( $THE_CACHE_KEY );
+  $THE_CACHE->remove($THE_CACHE_KEY);
 
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub clear_cache
 {
-  $CGI::Cache::THE_CACHE->clear();
+  $THE_CACHE->clear();
 
   return 1;
 }
 
-# --------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub buffer
 {
-  $THE_CAPTURED_OUTPUT = join( '', @_ ) if @_;
+  $THE_CAPTURED_OUTPUT = join('', @_) if @_;
 
   return $THE_CAPTURED_OUTPUT;
 }
 
-1;
+#-----------------------------------------------------------------------------------------------------------------------
 
-# ##########################################################################
-
+# Ties the watched output handle, capturing everything printed to it
 package CGI::Cache::CatchSTDOUT;
 
-# These functions are for tie'ing the output filehandle
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub TIEHANDLE
 {
@@ -450,47 +399,50 @@ sub TIEHANDLE
   return bless {}, $package;
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub WRITE
 {
-  my( $r, $buff, $length, $offset ) = @_;
+  my ($self, $buffer, $length, $offset) = @_;
 
-  my $send = substr( $buff, $offset, $length );
+  my $send = substr($buffer, $offset, $length);
   print $send;
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub PRINT
 {
-  my $r = shift;
+  my $self = shift;
 
   $CGI::Cache::THE_CAPTURED_OUTPUT .= join '', @_;
 
-  # Temporarily untie the filehandle so that we won't recursively call
-  # ourselves
-  if ($CGI::Cache::ENABLE_OUTPUT)
-  {
-    CGI::Cache::_unbind( 'output' );
+  return unless $CGI::Cache::ENABLE_OUTPUT;
 
-    print $CGI::Cache::OUTPUT_HANDLE @_;
+  # Temporarily untie the filehandle so that we don't recursively call ourselves
+  CGI::Cache::_unbind('output');
 
-    CGI::Cache::_bind( 'output' );
-  }
+  print $CGI::Cache::OUTPUT_HANDLE @_;
+
+  CGI::Cache::_bind('output');
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub PRINTF
 {
-  my $r = shift;
-  my $fmt = shift;
+  my $self = shift;
+  my $format = shift;
 
-  print sprintf( $fmt, @_ );
+  print sprintf($format, @_);
 }
 
-1;
+#-----------------------------------------------------------------------------------------------------------------------
 
-############################################################################
-
+# Ties the watched error handle, to detect whether the script wrote to it
 package CGI::Cache::MonitorSTDERR;
 
-# These functions are for tie'ing the STDERR filehandle
+#-----------------------------------------------------------------------------------------------------------------------
 
 sub TIEHANDLE
 {
@@ -499,40 +451,35 @@ sub TIEHANDLE
   return bless {}, $package;
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub WRITE
 {
-  my( $r, $buff, $length, $offset ) = @_;
+  my ($self, $buffer, $length, $offset) = @_;
 
-  my $send = substr( $buff, $offset, $length );
+  my $send = substr($buffer, $offset, $length);
   print $send;
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 sub PRINT
 {
-  my $r = shift;
+  my $self = shift;
 
-  # Temporarily untie the filehandle so that we won't recursively call
-  # ourselves
-  CGI::Cache::_unbind( 'error' );
+  # Temporarily untie the filehandle so that we don't recursively call ourselves
+  CGI::Cache::_unbind('error');
 
   print $CGI::Cache::ERROR_HANDLE @_;
 
   $CGI::Cache::WROTE_TO_STDERR = 1;
 
-  CGI::Cache::_bind( 'error' );
+  CGI::Cache::_bind('error');
 }
 
-sub PRINTF
-{
-  my $r = shift;
-  my $fmt = shift;
-
-  print sprintf( $fmt, @_ );
-}
+#-----------------------------------------------------------------------------------------------------------------------
 
 1;
-
-# ---------------------------------------------------------------------------
 
 =head1 NAME
 
@@ -750,7 +697,7 @@ Normally CGI::Cache monitors STDOUT, storing output in a temporary buffer,
 before printing it to the output filehandle. It also monitors STDERR in order
 to determine if your CGI script has failed: if it has failed, then the buffer
 is discarded. Otherwise, the buffered output is cached for a later execution
-of your program. 
+of your program.
 
 The enable_output option allows you to cache the output but not
 send it to the output filehandle. This is useful, for example, if you want to
@@ -874,7 +821,7 @@ do something like:
   while(NEW CONNECTION)
   {
     CGI::Cache::set_key(...);
-    
+
     $COUNTER++;
 
     CGI::Cache::start() or next;
