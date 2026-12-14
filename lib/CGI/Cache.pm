@@ -135,10 +135,18 @@ sub setup
   $options = { %$options };
   $options->{'cache_options'} = { %{ $options->{'cache_options'} } } if defined $options->{'cache_options'};
 
+  die "CGI::Cache::setup() takes either a cache or cache_options, not both"
+    if defined $options->{'cache'} && defined $options->{'cache_options'};
+
   $options = _set_defaults($options);
 
-  $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
-  die "Cache::SizeAwareFileCache::new failed\n" unless defined $THE_CACHE;
+  $THE_CACHE = $options->{'cache'};
+
+  unless (defined $THE_CACHE)
+  {
+    $THE_CACHE = Cache::SizeAwareFileCache->new($options->{'cache_options'});
+    die "Cache::SizeAwareFileCache::new failed\n" unless defined $THE_CACHE;
+  }
 
   $WATCHED_OUTPUT_HANDLE = $options->{'watched_output_handle'};
   $WATCHED_ERROR_HANDLE = $options->{'watched_error_handle'};
@@ -157,7 +165,7 @@ sub _set_defaults
 {
   my $options = shift;
 
-  $options->{'cache_options'} = _set_cache_defaults($options->{'cache_options'});
+  $options->{'cache_options'} = _set_cache_defaults($options->{'cache_options'}) unless defined $options->{'cache'};
 
   $options->{'watched_output_handle'} = \*STDOUT unless defined $options->{'watched_output_handle'};
   $options->{'watched_error_handle'} = \*STDERR unless defined $options->{'watched_error_handle'};
@@ -702,15 +710,16 @@ written:
 
 =item setup(...)
 
-  setup( { cache_options => \%cache_options,
-             [enable_output => 1],
-             [watched_output_handle => \*STDOUT],
-             [watched_error_handle => \*STDERR] );
-             [output_handle => <watched_output_handle>],
-             [error_handle => <watched_error_handle>] } );
+  setup( { [cache_options => \%cache_options | cache => $cache],
+            [enable_output => 1],
+            [watched_output_handle => \*STDOUT],
+            [watched_error_handle => \*STDERR],
+            [output_handle => <watched_output_handle>],
+            [error_handle => <watched_error_handle>] } );
 
   <enable_output> - used to disable output while caching
   <cache_options> - options for configuration of the cache
+  <cache> - a cache object to use instead, such as one from CHI
   <watched_output_handle> - the file handle to monitor for normal output
   <watched_error_handle> - the file handle to monitor for error output
   <output_handle> - the file handle to which to send normal output
@@ -753,6 +762,18 @@ are removed during the set() operation in order to reduce the cache size
 before the new cache value is added. The default size is unlimited.
 
 =back
+
+Instead of I<cache_options>, you can pass a ready-made I<cache>: any object with
+get(), set(), remove() and clear() methods that work like CHI's and
+Cache::Cache's. With L<CHI>, for example, the output can be cached in
+memcached, Redis or a database:
+
+  use CHI;
+
+  CGI::Cache::setup( { cache => CHI->new( driver => 'File',
+                                          root_dir => '/tmp/CGI_Cache',
+                                          namespace => 'demo_cgi',
+                                          expires_in => '6 hours' ) } );
 
 Normally CGI::Cache monitors STDOUT, storing output in a temporary buffer,
 before printing it to the output filehandle. It also monitors STDERR in order

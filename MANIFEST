@@ -10,6 +10,7 @@ lib/CGI/Cache.pm
 # Tests
 t/basic.t
 t/buffer.t
+t/cache_object.t
 t/cgi_carp.t
 t/handles.t
 t/disabled_ouput.t
