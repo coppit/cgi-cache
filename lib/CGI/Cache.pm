@@ -766,6 +766,14 @@ memcached, Redis or a database:
                                           namespace => 'demo_cgi',
                                           expires_in => '6 hours' ) } );
 
+CGI::Cache uses Cache::Cache by default, even though it is no longer
+maintained, because it loads much faster than CHI. A plain CGI script loads
+its modules on every request, so this cost matters most there. Serving a
+cached page from a plain CGI script took about 50 ms with Cache::Cache and
+about 130 ms with CHI's File driver (CHI loads more than twice as many
+modules). Under FastCGI or mod_perl, the script loads CHI only once, so CHI
+costs nothing extra on each request.
+
 Normally CGI::Cache monitors STDOUT, storing output in a temporary buffer,
 before printing it to the output filehandle. It also monitors STDERR in order
 to determine if your CGI script has failed: if it has failed, then the buffer
