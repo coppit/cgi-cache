@@ -1,16 +1,14 @@
+use strict;
+use warnings;
+
 use File::Temp;
 use Test::More;
 
-use strict;
 use lib 't';
 use Test::Utils;
 use File::Path;
 use CGI::Cache;
 use Benchmark::Timer;
-
-use vars qw( $VERSION );
-
-$VERSION = sprintf "%d.%02d%02d", q/0.10.2/ =~ /(\d+)/g;
 
 my $TEMPDIR = File::Temp::tempdir();
 
