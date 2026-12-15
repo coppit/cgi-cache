@@ -1,6 +1,6 @@
 Revision history for CGI-Cache
 
-1.4401  Not Released
+1.4401  2026-12-15
   - Documentation: explain why Cache::Cache, not CHI, is the default cache,
     and suggest CHI under FastCGI or mod_perl
   - Replace the Free Software Foundation's old postal address in LICENSE with
